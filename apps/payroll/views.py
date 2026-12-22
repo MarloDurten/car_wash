@@ -9,7 +9,7 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import FormView, TemplateView
 
-from apps.accounts.rbac import can_manage_orders, has_crm_access
+from apps.accounts.rbac import can_manage_orders, has_crm_access, is_owner
 from apps.accounts.views import _parse_date
 
 from .forms import EmployeePayoutForm
@@ -24,10 +24,26 @@ class PayrollManageMixin(LoginRequiredMixin, UserPassesTestMixin):
         return has_crm_access(self.request.user) and can_manage_orders(self.request.user)
 
 
+class PayrollOwnerMixin(PayrollManageMixin):
+    """Кто сколько заработал и получил — только владелец."""
+
+    def test_func(self):
+        return has_crm_access(self.request.user) and is_owner(self.request.user)
+
+
 class PayoutCreateView(PayrollManageMixin, FormView):
     template_name = "payroll/payout_form.html"
     form_class = EmployeePayoutForm
-    success_url = reverse_lazy("payroll:reconciliation")
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def get_success_url(self):
+        if is_owner(self.request.user):
+            return str(reverse_lazy("payroll:reconciliation"))
+        return str(reverse_lazy("payroll:create"))
 
     def form_valid(self, form):
         cd = form.cleaned_data
@@ -43,7 +59,7 @@ class PayoutCreateView(PayrollManageMixin, FormView):
             payout = AccrualService.create_payout(
                 user=self.request.user,
                 employee=cd["employee"],
-                payout_type=cd["payout_type"],
+                payout_type=cd.get("payout_type") or EmployeePayout.PayoutType.ADVANCE,
                 amount=cd["amount"],
                 paid_at=cd.get("paid_at") or timezone.now(),
                 comment=cd.get("comment") or "",
@@ -57,11 +73,12 @@ class PayoutCreateView(PayrollManageMixin, FormView):
             form.add_error(None, exc)
             return self.form_invalid(form)
 
-        messages.success(self.request, "Выплата записана. Если платили наличными, запишите её и в кассу: «Смена» → «Расход из кассы».")
+        what = "Выплата записана" if is_owner(self.request.user) else f"Аванс {payout.employee.username} на {payout.amount} ₽ записан"
+        messages.success(self.request, f"{what}. Если платили наличными, запишите и в кассу: «Смена» → «Расход из кассы».")
         return super().form_valid(form)
 
 
-class PayrollReconciliationView(PayrollManageMixin, TemplateView):
+class PayrollReconciliationView(PayrollOwnerMixin, TemplateView):
     template_name = "payroll/reconciliation.html"
 
     def get_context_data(self, **kwargs):
@@ -79,7 +96,7 @@ class PayrollReconciliationView(PayrollManageMixin, TemplateView):
         return ctx
 
 
-class PayoutListView(PayrollManageMixin, TemplateView):
+class PayoutListView(PayrollOwnerMixin, TemplateView):
     template_name = "payroll/payout_list.html"
 
     def get_context_data(self, **kwargs):

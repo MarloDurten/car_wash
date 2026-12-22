@@ -17,7 +17,7 @@
           <a href="{% url 'orders:list' %}" {% if at|slice:":7" == "orders:" and "earnings" not in at %}aria-current="page"{% endif %}>Заказы</a>
           {% if ui_can_manage %}
             <a href="{% url 'shifts:open' %}" {% if at|slice:":7" == "shifts:" and at != "shifts:list" %}aria-current="page"{% endif %}>Смена</a>
-            <a href="{% url 'payroll:reconciliation' %}" {% if at|slice:":8" == "payroll:" %}aria-current="page"{% endif %}>Зарплата</a>
+            {% if ui_is_owner %}<a href="{% url 'payroll:reconciliation' %}" {% if at|slice:":8" == "payroll:" %}aria-current="page"{% endif %}>Зарплата</a>{% else %}<a href="{% url 'payroll:create' %}" {% if at == "payroll:create" %}aria-current="page"{% endif %}>Аванс</a>{% endif %}
             <a href="{% url 'reports' %}" {% if at == "reports" or at == "margin_report" or at == "pl_lite" or at == "shifts:list" %}aria-current="page"{% endif %}>Отчёты</a>
           {% endif %}
           {% if user.role.name == "manager" %}<a href="{% url 'orders:my_earnings_manager' %}" {% if at == "orders:my_earnings_manager" %}aria-current="page"{% endif %}>Мой заработок</a>{% endif %}

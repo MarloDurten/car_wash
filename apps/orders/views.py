@@ -166,10 +166,14 @@ class OrderDetailView(CrmRequiredMixin, DetailView):
         ctx["status_actions"] = next_status_choices_for(self.request.user, self.object)
         ctx["can_manage_orders"] = can_manage_orders(self.request.user)
         ctx["can_view_audit"] = is_owner(self.request.user)
-        ctx["can_reopen_order"] = bool(
+        owner_sees_closed = bool(
             self.object.status == Order.Status.CLOSED
             and (self.request.user.is_superuser or is_owner(self.request.user))
         )
+        # Исправить оплату и вернуть деньги можно только в смене этого заказа, пока она открыта.
+        shift_open = bool(self.object.shift_id and self.object.shift.status == "open")
+        ctx["can_reopen_order"] = owner_sees_closed and shift_open
+        ctx["closed_shift_refund_note"] = owner_sees_closed and not shift_open
         ctx["can_cancel_order"] = bool(ctx["can_manage_orders"] and self.object.status in Order.UNFINISHED_STATUSES)
         ctx["can_edit_order"] = ctx["can_cancel_order"]
         ctx["order_total"] = order_total_amount(self.object)

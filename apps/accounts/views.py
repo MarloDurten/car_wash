@@ -252,6 +252,8 @@ def reports(request: HttpRequest) -> HttpResponse:
     ctx["report_shift"] = report_shift
     ctx["by_shift"] = by_shift
     ctx["open_shift"] = ShiftService.get_open_shift()
+    # Выплаты сотрудникам видит только владелец.
+    ctx["show_payroll"] = is_owner(request.user)
     return render(request, "reports.html", ctx)
 
 
@@ -292,15 +294,16 @@ def reports_csv(request: HttpRequest) -> HttpResponse:
         writer.writerow([row.get("name") or "-", row["qty"], row["orders"], row["gross"]])
     writer.writerow([])
 
-    writer.writerow(["Выплаты сотрудникам (по дате выплаты)"])
-    writer.writerow(["Авансы всего", ctx["advances_total"]])
-    writer.writerow(["Зарплата всего", ctx["payroll_total"]])
-    writer.writerow(["Всего на персонал", ctx["staffing_cash_out"]])
-    writer.writerow([])
-    writer.writerow(["Сотрудник", "Авансы", "Зарплата"])
-    for row in ctx["payout_employee_rows"]:
-        writer.writerow([row["username"], row["advances"], row["payroll"]])
-    writer.writerow([])
+    if is_owner(request.user):
+        writer.writerow(["Выплаты сотрудникам (по дате выплаты)"])
+        writer.writerow(["Авансы всего", ctx["advances_total"]])
+        writer.writerow(["Зарплата всего", ctx["payroll_total"]])
+        writer.writerow(["Всего на персонал", ctx["staffing_cash_out"]])
+        writer.writerow([])
+        writer.writerow(["Сотрудник", "Авансы", "Зарплата"])
+        for row in ctx["payout_employee_rows"]:
+            writer.writerow([row["username"], row["advances"], row["payroll"]])
+        writer.writerow([])
     writer.writerow(["Способ оплаты", "Сумма", "Оплат"])
     for row in ctx["payment_types"]:
         writer.writerow([row["label"], row["revenue"], row["payments_count"]])

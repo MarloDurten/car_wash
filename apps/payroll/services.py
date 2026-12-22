@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from apps.accounts.rbac import ROLE_MANAGER, ROLE_WASHER, can_manage_orders
+from apps.accounts.rbac import ROLE_MANAGER, ROLE_WASHER, can_manage_orders, is_owner
 from apps.orders.models import Order, OrderWasher
 from apps.orders.pricing import (
     order_manager_earnings_for_user,
@@ -171,6 +171,13 @@ class AccrualService:
     ) -> EmployeePayout:
         if not can_manage_orders(user):
             raise ValidationError("У вас нет прав записывать выплаты.")
+        if not is_owner(user):
+            # Менеджер выдаёт только аванс по поручению владельца, и не себе.
+            if payout_type != EmployeePayout.PayoutType.ADVANCE:
+                raise ValidationError("Менеджер может записать только аванс. Зарплату выдаёт владелец.")
+            if employee.pk == user.pk:
+                raise ValidationError("Аванс себе записывает владелец.")
+            build_accrual_lines_from_period = False
 
         amount = Decimal(str(amount)).quantize(Decimal("0.01"))
         if amount <= 0:

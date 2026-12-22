@@ -63,6 +63,9 @@
 </div></div>
 {% endif %}
 
+{% if closed_shift_refund_note %}
+<p class="card muted">Смена этого заказа уже закрыта, поэтому исправить оплату или вернуть деньги здесь нельзя. Если деньги клиенту отдали, запишите в открытой смене «Расход из кассы» с номером заказа №{{ order.pk }} в комментарии.</p>
+{% endif %}
 {% if delay_reason_form or reopen_order_form or refund_order_form or cancel_order_form %}
 <div class="card">
   {% if reopen_order_form %}<details class="more"><summary>Исправить оплату</summary>

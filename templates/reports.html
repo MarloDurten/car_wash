@@ -9,7 +9,7 @@
 <div class="card facts">
   <div><div class="label">Выручка</div><div class="value">{{ total_revenue|money }}</div></div>
   <div><div class="label">Оплачено заказов</div><div class="value">{{ total_closed_orders }}</div></div>
-  <div><div class="label">Выдано сотрудникам</div><div class="value">{{ staffing_cash_out|money }}</div><div class="note">авансы {{ advances_total|money }}, зарплата {{ payroll_total|money }}</div></div>
+  {% if show_payroll %}<div><div class="label">Выдано сотрудникам</div><div class="value">{{ staffing_cash_out|money }}</div><div class="note">авансы {{ advances_total|money }}, зарплата {{ payroll_total|money }}</div></div>{% endif %}
 </div>
 <div class="cols">
   <div class="card"><h2>Чем платили</h2><ul class="plain">{% for row in payment_types %}<li><span>{{ row.label }} <span class="muted">({{ row.payments_count }})</span></span> <span class="num">{{ row.revenue|money }}</span></li>{% empty %}<li class="empty">Оплат не было.</li>{% endfor %}</ul></div>
@@ -19,5 +19,5 @@
   <div class="card"><h2>Услуги</h2><p class="muted small">По полной цене, без скидок. В скобках — сколько раз заказали.</p><ul class="plain">{% for r in service_stats %}<li><span>{{ r.name|default:"—" }} <span class="muted">({{ r.qty }})</span></span> <span class="num">{{ r.gross|money }}</span></li>{% empty %}<li class="empty">Нет данных.</li>{% endfor %}</ul></div>
   <div class="card"><h2>Сколько машин вымыли</h2><ul class="plain">{% for r in washer_stats %}<li><span>{{ r.username|default:"—" }}</span> <span class="num">{{ r.orders }}</span></li>{% empty %}<li class="empty">Нет данных.</li>{% endfor %}</ul></div>
 </div>
-<p><a href="{% url 'payroll:reconciliation' %}?date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}">Кто сколько заработал и получил за эти дни</a></p>
+{% if show_payroll %}<p><a href="{% url 'payroll:reconciliation' %}?date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}">Кто сколько заработал и получил за эти дни</a></p>{% endif %}
 {% endblock %}

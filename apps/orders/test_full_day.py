@@ -137,12 +137,12 @@ class FullDayTests(CrmDayTestCase):
         order = self.new_order()
         manager = [
             "/dashboard/", "/reports/", "/reports/?by_shift=1", "/reports/export.csv",
-            "/payroll/", "/payroll/new/", "/payroll/reconciliation/", "/orders/", "/orders/new/",
+            "/payroll/new/", "/orders/", "/orders/new/",
             f"/orders/{order.pk}/", f"/orders/{order.pk}/edit/", "/orders/my-earnings-manager/",
             f"/shifts/{shift.pk}/", "/shifts/close/", f"/shifts/{shift.pk}/z-report/",
         ]
         owner = [
-            *manager, "/shifts/history/", "/reports/margin/", "/reports/pl/",
+            *manager, "/payroll/", "/payroll/reconciliation/", "/shifts/history/", "/reports/margin/", "/reports/pl/",
             "/audit/history/", "/help/words/", f"/audit/orders/{order.pk}/", "/admin/",
             "/admin/accounts/user/", "/admin/accounts/user/add/", "/admin/catalog/service/add/",
             "/admin/clients/client/", f"/admin/orders/order/{order.pk}/change/",
@@ -253,6 +253,7 @@ class FullDayTests(CrmDayTestCase):
         self.make_ready(order)
         self.pay(order)
         day = str(order.created_at.date())
+        self.login("owner")
         data = {
             "employee": self.users["washer"].pk, "payout_type": "payroll", "amount": "300",
             "accrual_period_start": day, "accrual_period_end": day, "build_accrual_lines": "on",
@@ -260,7 +261,6 @@ class FullDayTests(CrmDayTestCase):
         self.post("/payroll/new/", data, "Выплата записана")
         self.post("/payroll/new/", data, "или они уже оплачены")
         payout = EmployeePayout.objects.get()
-        self.login("owner")
         url = f"/admin/payroll/employeepayout/{payout.pk}/change/"
         self.client.post(url, {"is_voided": "on", "comment": "ошибка",
             "accrual_lines-TOTAL_FORMS": "0", "accrual_lines-INITIAL_FORMS": "0"})
@@ -311,3 +311,62 @@ class ShiftMailTests(CrmDayTestCase):
             self.close()
         self.assertFalse(WorkShift.objects.filter(status="open").exists())
 
+
+
+@override_settings(SHIFT_GATE_MODE="strict", EMAIL_ENABLED=False)
+class RefundButtonsTests(CrmDayTestCase):
+    def test_refund_only_while_order_shift_is_open(self):
+        self.open_shift()
+        order = self.new_order()
+        self.make_ready(order)
+        self.pay(order)
+        self.login("owner")
+        page = self.client.get(f"/orders/{order.pk}/")
+        self.assertContains(page, "Вернуть деньги клиенту")
+        self.assertNotContains(page, "Смена этого заказа уже закрыта")
+
+        self.login("manager")
+        self.post("/shifts/close/", {"actual_cash": "1000"}, "закрыта")
+        self.login("owner")
+        page = self.client.get(f"/orders/{order.pk}/")
+        self.assertNotContains(page, "Вернуть деньги клиенту")
+        self.assertNotContains(page, "Исправить оплату")
+        self.assertContains(page, "Смена этого заказа уже закрыта")
+
+
+@override_settings(SHIFT_GATE_MODE="strict", EMAIL_ENABLED=False)
+class ManagerPayrollLimitsTests(CrmDayTestCase):
+    def test_manager_only_gives_advance_and_sees_no_payroll(self):
+        from apps.payroll.models import EmployeePayout
+
+        shift = self.open_shift()
+        order = self.new_order()
+        self.make_ready(order)
+        self.pay(order)
+        for url in ("/payroll/", "/payroll/reconciliation/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+        reports = self.client.get("/reports/")
+        self.assertNotContains(reports, "Выдано сотрудникам")
+        self.assertNotContains(reports, "Кто сколько заработал")
+        self.assertNotIn("Авансы всего", self.client.get("/reports/export.csv").content.decode("utf-8"))
+        form = self.client.get("/payroll/new/")
+        self.assertContains(form, "Выдать аванс")
+        self.assertNotContains(form, "Кому сколько осталось")
+        self.assertNotContains(form, f'value="{self.users["manager"].pk}"')
+
+        washer = self.users["washer"]
+        self.post("/payroll/new/", {"employee": washer.pk, "payout_type": "advance", "amount": "200"}, "Аванс washer")
+        # Зарплату и выплату себе менеджер записать не может, даже подделав запрос.
+        self.client.post("/payroll/new/", {"employee": washer.pk, "payout_type": "payroll", "amount": "300"})
+        self.client.post("/payroll/new/", {"employee": self.users["manager"].pk, "payout_type": "advance", "amount": "300"})
+        self.assertEqual(
+            list(EmployeePayout.objects.values_list("employee__username", "payout_type", "amount")),
+            [("washer", "advance", Decimal("200.00"))],
+        )
+
+        self.login("owner")
+        self.assertContains(self.client.get("/payroll/reconciliation/"), "washer")
+        self.assertContains(self.client.get("/reports/"), "Выдано сотрудникам")
+        self.post("/payroll/new/", {"employee": washer.pk, "payout_type": "payroll", "amount": "100"}, "Выплата записан")
+        self.assertEqual(EmployeePayout.objects.count(), 2)
