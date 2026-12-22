@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Доход{% endblock %}
+{% block content %}
+<div class="head"><h1>Отчёты</h1>{% if by_shift and report_shift %}<span class="muted">смена №{{ report_shift.pk }}</span>{% endif %}</div>
+{% include "_report_tabs.html" %}
+<p class="lead">Что остаётся от цены услуг после скидок и доли сотрудников. Аренда, химия и другие расходы здесь не учтены.</p>
+{% include "_period.html" with shift_link=1 %}
+<div class="card narrow"><ul class="plain">
+  <li><span>Услуги по полной цене <span class="muted">(заказов: {{ orders_count }})</span></span> <span class="num">{{ gross_turnover|money }}</span></li>
+  <li><span>Скидки клиентам</span> <span class="num">{{ discount_total|minus }}</span></li>
+  <li><span>Доля мойщиков</span> <span class="num">{{ washer_fot|minus }}</span></li>
+  <li><span>Доля менеджеров</span> <span class="num">{{ manager_fot|minus }}</span></li>
+  <li><strong>Доход</strong> <strong class="num">{{ margin_after_fot|money }}</strong></li>
+</ul></div>
+<p class="muted small">Доля сотрудников считается заработанной сразу после оплаты, даже если её ещё не выдали. <a href="{% url 'glossary' %}#income">Подробнее в словарике</a></p>
+{% endblock %}

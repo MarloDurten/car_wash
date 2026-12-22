@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Открыть смену{% endblock %}
+{% block content %}
+<div class="head"><h1>Открыть смену</h1></div>
+<form method="post" class="card narrow">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="choices"><label>{{ form.manager_present }} {{ form.manager_present.label }}</label></div>{{ form.manager_present.errors }}
+  <div class="field-title">{{ form.washers.label }}</div>
+  {% if form.washers.field.queryset %}<div class="choices tiles">{{ form.washers }}</div>{% else %}<p class="muted">Мойщиков ещё нет. Их добавляет владелец в настройках.</p>{% endif %}
+  {{ form.washers.errors }}
+  <div class="actions"><button type="submit" class="btn btn-primary btn-wide">Открыть смену</button></div>
+</form>
+{% endblock %}

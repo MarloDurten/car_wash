@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load audit_extras %}
+{% block title %}Кто что менял{% endblock %}
+{% block content %}
+<div class="head"><h1>Кто менял заказ №{{ order_id }}</h1><div class="push"><a href="{% url 'orders:detail' order_id %}" class="btn btn-plain">К заказу</a></div></div>
+<div class="card flush"><table class="data stack">
+  <thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Подробности</th></tr></thead>
+  <tbody>{% for e in entries %}<tr><td data-label="Когда" class="num">{{ e.changed_at|date:"d.m.Y H:i" }}</td>
+          <td data-label="Кто">{{ e.changed_by.username|default:"программа" }}</td>
+          <td data-label="Что">{{ e.table_name|table_label }}: {{ e.action|action_label|lower }}</td>
+          <td data-label="" class="wide">{% for line in e.ui_lines %}<div>{{ line }}</div>{% endfor %}{% with c=e.comment|comment_text %}{% if c %}<div {% if e|is_discount_reason_entry %}class="badge badge-cancelled" style="white-space:normal;"{% endif %}>{{ c }}</div>{% endif %}{% endwith %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="empty">Изменений не было.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if is_paginated %}<p class="muted">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Новее</a>{% endif %}
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Раньше</a>{% endif %}</p>{% endif %}
+{% endblock %}

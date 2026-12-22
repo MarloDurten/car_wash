@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Сегодня{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Сегодня</h1>
+  <div class="push"><a href="{% url 'orders:create' %}" class="btn btn-primary">Новый заказ</a></div>
+</div>
+
+<div class="card facts">
+  <div><div class="label">{{ revenue_label }}</div><div class="value">{{ revenue_today|money }}</div></div>
+  <div><div class="label">Оплачено заказов</div><div class="value">{{ closed_today }}</div></div>
+  <div><div class="label">Средний чек</div><div class="value">{{ avg_check|money }}</div></div>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Ждут оплаты</h2>
+    <ul class="plain">
+      {% for o in ready_orders %}
+        <li><span><strong>{{ o.car.license_plate|default:"Без номера" }}</strong> {{ o.client.full_name|default:"" }}</span> <a href="{% url 'orders:detail' o.pk %}">Принять оплату</a></li>
+      {% empty %}<li class="empty">Таких машин сейчас нет.</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Недавно оплачены</h2>
+    <ul class="plain">
+      {% for o in recent_closed %}
+        <li><span><strong>{{ o.car.license_plate|default:"Без номера" }}</strong> {{ o.client.full_name|default:"" }}</span> <a href="{% url 'orders:detail' o.pk %}">Заказ №{{ o.pk }}</a></li>
+      {% empty %}<li class="empty">Пока никто не заплатил.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Чем платили</h2>
+    <ul class="plain">
+      {% for row in payment_types %}<li><span>{{ row.label }}</span> <span class="num">{{ row.revenue|money }}</span></li>
+      {% empty %}<li class="empty">Оплат пока не было.</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Все машины</h2>
+    <div class="badges">
+      <span class="badge">Ожидают: {{ status_stats.pending|default:0 }}</span>
+      <span class="badge badge-in_progress">В работе: {{ status_stats.in_progress|default:0 }}</span>
+      <span class="badge badge-ready_for_payment">Готовы к оплате: {{ status_stats.ready_for_payment|default:0 }}</span>
+      <span class="badge">Закрыты: {{ status_stats.closed|default:0 }}</span>
+      {% if status_stats.cancelled %}<span class="badge badge-cancelled">Отменены: {{ status_stats.cancelled }}</span>{% endif %}
+      {% if status_stats.refunded %}<span class="badge badge-refunded">Деньги возвращены: {{ status_stats.refunded }}</span>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

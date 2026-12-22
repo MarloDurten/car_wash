@@ -1,0 +1,82 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: carwash_crm
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    expose:
+      - "5432"
+    volumes:
+      - carwash_pg:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d carwash_crm"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+
+  anpr:
+    build:
+      context: .
+      dockerfile: docker/anpr-service/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      ANPR_ENGINE: ${ANPR_ENGINE:-mock}
+      ANPR_API_TOKEN: ${ANPR_API_TOKEN:-}
+      ANPR_MOCK_STABLE: ${ANPR_MOCK_STABLE:-false}
+      ANPR_MOCK_PLATE: ${ANPR_MOCK_PLATE:-A000AA77}
+      ANPR_RATE_LIMIT_PER_MINUTE: ${ANPR_RATE_LIMIT_PER_MINUTE:-120}
+      ANPR_MAX_IMAGE_BYTES: ${ANPR_MAX_IMAGE_BYTES:-8388608}
+      RUNOI_REPO_PATH: ${RUNOI_REPO_PATH:-/opt/runoi-anpr}
+      RUNOI_YOLO_MODEL_PATH: ${RUNOI_YOLO_MODEL_PATH:-}
+      RUNOI_OCR_MODEL_PATH: ${RUNOI_OCR_MODEL_PATH:-}
+      RUNOI_DEVICE: ${RUNOI_DEVICE:-cpu}
+    volumes:
+      - ${RUNOI_HOST_PATH:-./vendor/Runoi-ANPR-System}:${RUNOI_REPO_PATH:-/opt/runoi-anpr}:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,0.0.0.0,web
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: carwash_crm
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      DJANGO_CREATE_SUPERUSER: "0"
+      SHIFT_GATE_MODE: ${SHIFT_GATE_MODE:-strict}
+      ANPR_ENABLED: ${ANPR_ENABLED:-false}
+      ANPR_API_URL: ${ANPR_API_URL:-http://anpr:8081/recognize}
+      ANPR_API_TOKEN: ${ANPR_API_TOKEN:-}
+      ANPR_TIMEOUT_SEC: ${ANPR_TIMEOUT_SEC:-8}
+      ANPR_MIN_CONFIDENCE: ${ANPR_MIN_CONFIDENCE:-0.0}
+    depends_on:
+      db:
+        condition: service_healthy
+      anpr:
+        condition: service_healthy
+
+volumes:
+  carwash_pg:

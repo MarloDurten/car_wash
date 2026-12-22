@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Прошлые смены{% endblock %}
+{% block content %}
+<div class="head"><h1>Отчёты</h1></div>
+{% include "_report_tabs.html" %}
+<div class="card flush">
+  <table class="data stack">
+    <thead><tr><th>Смена</th><th>Дата</th><th>Открыл</th><th class="r">Выручка</th><th class="r">Посчитали в кассе</th><th class="r">Расхождение</th></tr></thead>
+    <tbody>
+      {% for s in shifts %}
+        <tr>
+          <td data-label="Смена"><a href="{% url 'shifts:z_report' s.pk %}">№{{ s.pk }}</a></td>
+          <td data-label="Дата">{{ s.business_date|date:"d.m.Y" }}{% if s.status == "open" %} <span class="badge badge-ready_for_payment">идёт</span>{% endif %}</td>
+          <td data-label="Открыл">{{ s.opened_by.username }}</td>
+          <td data-label="Выручка" class="r">{{ s.expected_revenue|money }}</td>
+          <td data-label="Посчитали в кассе" class="r">{{ s.actual_cash|money }}</td>
+          <td data-label="Расхождение" class="r {% if s.variance %}bad{% endif %}">{{ s.variance|money }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="6" class="empty">Смен пока не было.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if is_paginated %}<p class="muted">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Новее</a>{% endif %}
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Раньше</a>{% endif %}</p>{% endif %}
+{% endblock %}

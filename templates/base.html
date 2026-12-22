@@ -1,0 +1,46 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Вход{% endblock %} · {{ brand }}</title>
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a href="{% url 'home' %}" class="brand">{{ brand }}</a>
+      {% if user.is_authenticated %}
+        {% with at=request.resolver_match.view_name|default:"" %}
+        <nav class="menu" aria-label="Разделы">
+          {% if ui_can_manage %}<a href="{% url 'dashboard' %}" {% if at == "dashboard" %}aria-current="page"{% endif %}>Сегодня</a>{% endif %}
+          <a href="{% url 'orders:list' %}" {% if at|slice:":7" == "orders:" and "earnings" not in at %}aria-current="page"{% endif %}>Заказы</a>
+          {% if ui_can_manage %}
+            <a href="{% url 'shifts:open' %}" {% if at|slice:":7" == "shifts:" and at != "shifts:list" %}aria-current="page"{% endif %}>Смена</a>
+            <a href="{% url 'payroll:reconciliation' %}" {% if at|slice:":8" == "payroll:" %}aria-current="page"{% endif %}>Зарплата</a>
+            <a href="{% url 'reports' %}" {% if at == "reports" or at == "margin_report" or at == "pl_lite" or at == "shifts:list" %}aria-current="page"{% endif %}>Отчёты</a>
+          {% endif %}
+          {% if user.role.name == "manager" %}<a href="{% url 'orders:my_earnings_manager' %}" {% if at == "orders:my_earnings_manager" %}aria-current="page"{% endif %}>Мой заработок</a>{% endif %}
+          {% if user.role.name == "washer" %}<a href="{% url 'orders:my_earnings' %}" {% if at == "orders:my_earnings" %}aria-current="page"{% endif %}>Мой заработок</a>{% endif %}
+          {% if ui_is_owner %}<a href="{% url 'audit:history' %}" {% if at|slice:":6" == "audit:" %}aria-current="page"{% endif %}>Журнал</a>{% endif %}
+          {% if user.is_staff %}<a href="{% url 'admin:index' %}">Настройки</a>{% endif %}
+        </nav>
+        {% endwith %}
+        <div class="who">
+          <a href="{% url 'glossary' %}">Словарик</a>
+          <span class="name">{{ user.get_full_name|default:user.username }}</span>
+          <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button type="submit" class="btn btn-plain btn-small">Выйти</button></form>
+        </div>
+      {% endif %}
+    </div>
+  </header>
+  {% include "shifts/_shift_banner.html" %}
+  <main class="wrap">
+    {% if messages %}
+      <ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% if user.is_staff %}<footer class="wrap version">Версия программы {{ app_version }}</footer>{% endif %}
+</body>
+</html>

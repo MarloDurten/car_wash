@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Заказы{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{% if is_washer %}Мои машины{% else %}Заказы{% endif %}</h1>
+  <div class="push">
+    <form method="get">
+      <label for="status" hidden>Показать</label>
+      <select name="status" id="status" onchange="this.form.submit()" style="width:auto;">
+        <option value="">Все</option>
+        {% for val, label in status_choices %}<option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </form>
+    {% if can_manage_orders %}<a href="{% url 'orders:create' %}" class="btn btn-primary">Новый заказ</a>{% endif %}
+  </div>
+</div>
+
+<div class="card flush">
+  <table class="data stack">
+    <thead><tr><th>Машина</th><th>Клиент</th><th>Пост</th><th>Статус</th><th class="r">{% if is_washer %}Моя доля{% else %}Сумма{% endif %}</th><th>Создан</th><th></th></tr></thead>
+    <tbody>
+      {% for o in orders %}
+        <tr {% if o.ui_is_stuck %}class="attention"{% endif %}>
+          <td data-label="Машина"><span><a href="{% url 'orders:detail' o.pk %}"><strong>{{ o.car.license_plate|default:"Без номера" }}</strong></a><br class="no-print"><span class="muted small">№{{ o.pk }}</span></span></td>
+          <td data-label="Клиент">{{ o.client.full_name|default:"—" }}</td>
+          <td data-label="Пост">{{ o.box.name|default:"—" }}</td>
+          <td data-label="Статус"><span><span class="badge badge-{{ o.status }}">{{ o.get_status_display }}</span>{% if o.ui_is_stuck %}<br><span class="small">без движения {{ o.ui_age_minutes }} мин</span>{% endif %}</span></td>
+          <td data-label="{% if is_washer %}Моя доля{% else %}Сумма{% endif %}" class="r">{% if is_washer %}{{ o.ui_washer_earn|money }}{% else %}{{ o.ui_total|money }}{% endif %}</td>
+          <td data-label="Создан">{{ o.created_at|date:"d.m H:i" }}</td>
+          <td data-label="" class="wide">
+            {% if o.ui_next_actions %}
+              <form method="post" action="{% url 'orders:quick_transition' o.pk %}">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                {% for val, label in o.ui_next_actions %}<button type="submit" name="status_to" value="{{ val }}" class="btn btn-primary btn-small">{% if val == "in_progress" %}Начать мойку{% elif val == "ready_for_payment" %}Машина готова{% else %}{{ label }}{% endif %}</button>{% endfor %}
+              </form>
+            {% elif can_manage_orders and o.status == "ready_for_payment" %}
+              <a href="{% url 'orders:detail' o.pk %}" class="btn btn-plain btn-small">Принять оплату</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}<tr><td colspan="7" class="empty">{% if is_washer %}Вам пока не назначили ни одной машины.{% else %}Здесь появятся заказы.{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if is_paginated %}
+  <p class="muted">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">Новее</a>{% endif %}
+    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">Раньше</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

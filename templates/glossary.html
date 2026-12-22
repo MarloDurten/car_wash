@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Словарик{% endblock %}
+{% block content %}
+<div class="head"><h1>Словарик</h1><div class="push"><button type="button" class="btn btn-plain" onclick="window.print()">Напечатать</button></div></div>
+<p class="lead">Что значат слова в программе и как то же самое называют бухгалтеры и другие программы.</p>
+<div class="no-print" style="margin-bottom:1.1rem;"><label for="find" style="margin-top:0;">Найти слово</label><input type="search" id="find" autocomplete="off"></div>
+{% for title, terms in sections %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  {% for t in terms %}
+  <dl class="term" id="{{ t.slug }}" style="margin:0;">
+    <dt>{{ t.term }}</dt>
+    <dd>{{ t.meaning }}
+      {% if t.formal %}<div class="formal">По-другому: {{ t.formal }}</div>{% endif %}
+      {% if ui_is_owner and t.code %}<div class="formal">В коде: <code>{{ t.code }}</code></div>{% endif %}
+    </dd>
+  </dl>
+  {% endfor %}
+</section>
+{% endfor %}
+<p id="nothing" class="muted" hidden>Такого слова нет. Попробуйте короче или спросите владельца.</p>
+<script>
+(function () {
+  var field = document.getElementById("find");
+  var cards = document.querySelectorAll("section.card");
+  field.addEventListener("input", function () {
+    var q = field.value.trim().toLowerCase().replace(/ё/g, "е");
+    var any = false;
+    cards.forEach(function (card) {
+      var shown = 0;
+      card.querySelectorAll(".term").forEach(function (t) {
+        var ok = t.textContent.toLowerCase().replace(/ё/g, "е").indexOf(q) !== -1;
+        t.style.display = ok ? "" : "none";
+        if (ok) shown += 1;
+      });
+      card.hidden = !shown;
+      any = any || shown > 0;
+    });
+    document.getElementById("nothing").hidden = any;
+  });
+})();
+</script>
+{% endblock %}

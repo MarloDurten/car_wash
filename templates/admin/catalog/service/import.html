@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Начало</a> ›
+  <a href="{% url 'admin:catalog_service_changelist' %}">Услуги</a> ›
+  Загрузить прайс
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <p>Подойдёт файл Excel в формате .xls, где в первой колонке названия услуг, а в заголовке колонки «1 класс» … «5 класс».
+  Цена «от 1000» станет минимальной: итоговую менеджер впишет в заказе. Если цена одна на все классы, заводится одна услуга.</p>
+  <p>Повторная загрузка обновляет цены уже заведённых услуг. Услуги, которых нет в файле, остаются как есть.</p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<p class="errornote">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+    <fieldset class="module aligned">
+      {% for field in form %}
+      <div class="form-row">
+        {{ field.errors }}
+        <div class="flex-container">{{ field.label_tag }} {{ field }}</div>
+        {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </fieldset>
+    <div class="submit-row"><input type="submit" class="default" value="Загрузить"></div>
+  </form>
+</div>
+{% endblock %}

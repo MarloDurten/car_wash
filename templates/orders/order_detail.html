@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Заказ №{{ order.pk }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ order.car.license_plate|default:"Без номера" }}</h1>
+  <span class="badge badge-{{ order.status }}">{{ order.get_status_display }}</span>
+  <span class="muted">Заказ №{{ order.pk }}</span>
+  <div class="push">
+    {% if can_edit_order %}<a href="{% url 'orders:update' order.pk %}" class="btn btn-plain">Изменить</a>{% endif %}
+    {% if can_view_audit %}<a href="{% url 'audit:order_history' order.pk %}" class="btn btn-plain">Кто что менял</a>{% endif %}
+  </div>
+</div>
+
+{% if status_actions %}
+<form method="post" class="card">
+  {% csrf_token %}
+  {% for val, label in status_actions %}<button type="submit" name="status_to" value="{{ val }}" class="btn btn-primary btn-wide">{% if val == "in_progress" %}Начать мойку{% elif val == "ready_for_payment" %}Машина готова{% else %}{{ label }}{% endif %}</button>{% endfor %}
+</form>
+{% endif %}
+
+<div class="cols">
+  {% if close_payment_form %}
+  <form method="post" action="{% url 'payments:close_order' order.pk %}" class="card form">
+    <h2>Принять оплату: {{ order_total|money }}</h2>
+    {% csrf_token %}
+    {{ close_payment_form.payment_type.label_tag }}{{ close_payment_form.payment_type }}
+    {{ close_payment_form.amount.label_tag }}{{ close_payment_form.amount }}
+    <p class="muted small" style="margin-top:.3rem;">Скидка уже учтена. Другую сумму программа не примет.</p>
+    {{ close_payment_form.payment_method.label_tag }}{{ close_payment_form.payment_method }}
+    <div class="actions"><button type="submit" class="btn btn-primary btn-wide">Деньги получены</button></div>
+  </form>
+  {% endif %}
+
+  <div class="card">
+    <h2>Услуги</h2>
+    <ul class="plain">
+      {% for os in order.order_services.all %}<li><span>{{ os.service.name }}{% if os.service.car_class %}, {{ os.service.car_class }} класс{% endif %}{% if os.quantity != 1 %} × {{ os.quantity }}{% endif %}</span>{% if not is_washer %}<span class="num">{{ os.price|money }}</span>{% endif %}</li>{% empty %}<li class="empty">Услуги не выбраны</li>{% endfor %}
+      <li><strong>{% if is_washer %}Моя доля{% else %}К оплате{% endif %}</strong> <strong class="num">{% if is_washer %}{{ washer_earn|money }}{% else %}{{ order_total|money }}{% endif %}</strong></li>
+    </ul>
+    <h2 style="margin-top:1.1rem;">Моют</h2>
+    <p style="margin:0;">{% for w in order.washers.all %}{{ w.username }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">Никто не назначен</span>{% endfor %}</p>
+  </div>
+
+  <div class="card">
+    <h2>О заказе</h2>
+    <dl class="grid">
+      <dt>Машина</dt><dd>{{ order.car.model|default:"—" }}</dd>
+      <dt>Клиент</dt><dd>{{ order.client.full_name|default:"—" }}</dd>
+      <dt>Телефон</dt><dd>{{ order.client.phone|phone }}</dd>
+      <dt>Пост</dt><dd>{{ order.box.name|default:"—" }}</dd>
+      <dt>Оформил</dt><dd>{{ order.manager.username|default:"—" }}</dd>
+      {% if order.discount %}<dt>Скидка</dt><dd>{{ order.discount }}</dd>{% endif %}
+      <dt>Создан</dt><dd>{{ order.created_at|date:"d.m.Y H:i" }}</dd>
+    </dl>
+    {% if order.comment %}<h2 style="margin-top:1.1rem;">Комментарий</h2><p style="white-space:pre-wrap; margin:0;">{{ order.comment }}</p>{% endif %}
+  </div>
+</div>
+
+{% if order_photos %}
+<div class="card"><h2>Фото</h2><div class="photos">
+  {% for photo in order_photos %}<a href="{{ photo.public_url }}" target="_blank" rel="noopener"><img src="{{ photo.public_url }}" alt="Фото машины"></a>{% endfor %}
+</div></div>
+{% endif %}
+
+{% if delay_reason_form or reopen_order_form or refund_order_form or cancel_order_form %}
+<div class="card">
+  {% if reopen_order_form %}<details class="more"><summary>Исправить оплату</summary>
+    <p class="muted">Если выбрали не тот способ оплаты. Заказ снова станет готовым к оплате, и её нужно будет принять заново.</p>
+    <form method="post" action="{% url 'payments:reopen_order' order.pk %}" class="form">{% csrf_token %}{{ reopen_order_form.as_p }}<div class="actions"><button type="submit" class="btn btn-plain">Исправить оплату</button></div></form></details>{% endif %}
+  {% if refund_order_form %}<details class="more"><summary>Вернуть деньги клиенту</summary>
+    <p class="muted">Вся сумма вычтется из выручки, а доля сотрудников за этот заказ уберётся.</p>
+    <form method="post" action="{% url 'payments:refund_order' order.pk %}" class="form">{% csrf_token %}{{ refund_order_form.as_p }}<div class="actions"><button type="submit" class="btn btn-danger">Вернуть {{ order_total|money }}</button></div></form></details>{% endif %}
+  {% if delay_reason_form %}<details class="more"><summary>Записать, почему задерживаемся</summary>
+    <p class="muted">Причину увидит владелец в журнале.</p>
+    <form method="post" action="{% url 'orders:delay_reason' order.pk %}" class="form">{% csrf_token %}{{ delay_reason_form.as_p }}<div class="actions"><button type="submit" class="btn btn-plain">Записать</button></div></form></details>{% endif %}
+  {% if cancel_order_form %}<details class="more"><summary>Отменить заказ</summary>
+    <p class="muted">Если клиент уехал, не заплатив. Вернуть отменённый заказ нельзя.</p>
+    <form method="post" action="{% url 'orders:cancel' order.pk %}" class="form">{% csrf_token %}{{ cancel_order_form.as_p }}<div class="actions"><button type="submit" class="btn btn-danger">Отменить заказ</button></div></form></details>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Выдать деньги{% endblock %}
+{% block content %}
+<div class="head"><h1>Выдать деньги сотруднику</h1><div class="push"><a href="{% url 'payroll:reconciliation' %}" class="btn btn-plain">Кому сколько осталось</a></div></div>
+<form method="post" class="card narrow form">
+  {% csrf_token %}{{ form.non_field_errors }}
+  <label for="id_employee">{{ form.employee.label }}</label>{{ form.employee }}{{ form.employee.errors }}
+  <label for="id_payout_type">{{ form.payout_type.label }}</label>{{ form.payout_type }}{{ form.payout_type.errors }}
+  <label for="id_amount">{{ form.amount.label }}</label>{{ form.amount }}{{ form.amount.errors }}
+  <label for="id_comment">{{ form.comment.label }}</label>{{ form.comment }}{{ form.comment.errors }}
+  <details class="more" style="margin-top:1rem;" {% if form.errors %}open{% endif %}><summary>Дата и период</summary>
+    <label for="id_paid_at">{{ form.paid_at.label }}</label>{{ form.paid_at }}{{ form.paid_at.errors }}
+    <label for="id_accrual_period_start">{{ form.accrual_period_start.label }}</label>{{ form.accrual_period_start }}{{ form.accrual_period_start.errors }}
+    <label for="id_accrual_period_end">{{ form.accrual_period_end.label }}</label>{{ form.accrual_period_end }}{{ form.accrual_period_end.errors }}
+    <div class="choices" style="margin-top:.75rem;"><label>{{ form.build_accrual_lines }} {{ form.build_accrual_lines.label }}</label></div>{{ form.build_accrual_lines.errors }}
+    <p class="muted small" style="margin:.3rem 0 0;">Тогда за эти заказы не получится заплатить второй раз. Если сотрудник уже брал аванс, галочку не ставьте.</p>
+  </details>
+  <div class="actions"><button type="submit" class="btn btn-primary btn-wide">Записать выплату</button></div>
+</form>
+{% endblock %}

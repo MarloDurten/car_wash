@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  :root, html[data-theme="light"], html[data-theme="dark"], html[data-theme="auto"] {
+    color-scheme: light;
+    --primary: #0b6470; --secondary: #084c55; --accent: #ffffff;
+    --header-bg: #0b6470; --header-color: #ffffff; --header-branding-color: #ffffff; --header-link-color: #ffffff;
+    --breadcrumbs-bg: #dcedef; --breadcrumbs-fg: #14282d; --breadcrumbs-link-fg: #084c55;
+    --body-fg: #14282d; --body-bg: #ffffff; --body-quiet-color: #566b71; --body-loud-color: #000000;
+    --link-fg: #0b6470; --link-hover-color: #084c55; --link-selected-fg: #084c55;
+    --hairline-color: #d6e0e2; --border-color: #9fb2b6; --darkened-bg: #f5f8f8;
+    --button-bg: #0b6470; --button-hover-bg: #084c55; --default-button-bg: #084c55; --default-button-hover-bg: #063a41;
+    --selected-bg: #dcedef; --selected-row: #fcefd0;
+  }
+  body, input, select, textarea, .submit-row input, .button { font-family: "Segoe UI", Roboto, Arial, sans-serif; font-size: 1rem; }
+  .theme-toggle { display: none; }
+  .app-version { color: var(--body-quiet-color); font-size: .875rem; padding: 1rem 40px; }
+  #result_list input[type=number], #result_list input[type=text] { width: 7rem; }
+</style>{% endblock %}
+{% block footer %}<div id="footer" class="app-version">Версия программы {{ app_version }}</div>{% endblock %}

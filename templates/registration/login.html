@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Вход{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 26rem; margin: 6vh auto 0; padding: 1.75rem;">
+  <h1>Вход</h1>
+  {% if form.errors %}<p class="notice warning" style="margin-top:1rem;">Логин или пароль не подходят. Проверьте раскладку и Caps Lock.</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <label for="id_username">Логин</label>
+    <input type="text" name="username" id="id_username" autofocus required autocomplete="username" autocapitalize="none">
+    <label for="id_password">Пароль</label>
+    <input type="password" name="password" id="id_password" required autocomplete="current-password">
+    <div class="actions"><button type="submit" class="btn btn-primary btn-wide">Войти</button></div>
+  </form>
+  <p class="muted small" style="margin: 1.1rem 0 0;">Забыли пароль? Новый задаст владелец.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ form_title }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{% if is_edit %}Изменить заказ №{{ order.pk }}{% else %}Новый заказ{% endif %}</h1>
+  <div class="push"><a href="{% if is_edit %}{% url 'orders:detail' order.pk %}{% else %}{% url 'orders:list' %}{% endif %}" class="btn btn-plain">Не сохранять</a></div>
+</div>
+<form method="post" id="order-form" enctype="multipart/form-data">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+  {% if is_create and anpr_enabled %}
+  <div class="card">
+    <h2>Фото машины</h2>
+    <p class="muted">По фото программа прочитает номер и найдёт клиента.</p>
+    <input id="order-photo-input" type="file" accept="image/*" capture="environment" aria-label="Фото машины">
+    <div class="actions"><button type="button" class="btn btn-plain" id="anpr-recognize-btn">Прочитать номер</button></div>
+    <p id="anpr-status" role="status" style="margin:.6rem 0 0;"></p>
+    <div id="anpr-preview-wrap" style="display:none; margin-top:.6rem;"><img id="anpr-preview-img" alt="Выбранное фото"></div>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Клиент и машина</h2>
+    {% if is_create %}
+      <div class="choices">{{ form.client_mode }}</div>{{ form.client_mode.errors }}
+      <div id="client-existing-block">
+        <label for="id_car">Машина (откройте список и начните набирать номер)</label>
+        {{ form.car }}{{ form.car.errors }}
+        <label for="id_client">{{ form.client.label }}</label>
+        {{ form.client }}{{ form.client.errors }}
+        <label for="id_car_model_override">{{ form.car_model_override.label }}</label>
+        {{ form.car_model_override }}{{ form.car_model_override.errors }}
+      </div>
+      <div id="client-new-block" hidden>
+        <label for="id_new_client_name">{{ form.new_client_name.label }}</label>
+        {{ form.new_client_name }}{{ form.new_client_name.errors }}
+        <div class="field-title">Номер машины</div>
+        <div class="choices">{{ form.plate_entry_mode }}</div>{{ form.plate_entry_mode.errors }}
+        <label for="id_new_car_plate" hidden>{{ form.new_car_plate.label }}</label>{{ form.new_car_plate }}{{ form.new_car_plate.errors }}
+        <label for="id_new_car_model">{{ form.new_car_model.label }}</label>
+        {{ form.new_car_model }}{{ form.new_car_model.errors }}
+        <div class="field-title">Телефон (можно не указывать)</div>
+        <div class="choices">{{ form.phone_entry_mode }}</div>{{ form.phone_entry_mode.errors }}
+        <label for="id_new_client_phone" hidden>{{ form.new_client_phone.label }}</label>{{ form.new_client_phone }}{{ form.new_client_phone.errors }}
+      </div>
+    {% else %}
+        <label for="id_car">Машина</label>
+        {{ form.car }}{{ form.car.errors }}
+        <label for="id_client">{{ form.client.label }}</label>
+        {{ form.client }}{{ form.client.errors }}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Что делаем</h2>
+    {% if has_car_classes %}
+    <div class="field-title">Класс машины</div>
+    <div class="choices classes" id="car-class-choices">{{ form.car_class }}</div>{{ form.car_class.errors }}
+    <p class="muted" id="car-class-hint">Выберите класс — появятся услуги с ценами для него.</p>
+    {% endif %}
+    <div class="field-title">Услуги</div>
+    <div class="choices tiles">{{ form.services }}</div>{{ form.services.errors }}
+    {% if minimum_services %}
+    <div id="custom-prices" hidden>
+      <div class="field-title">Итоговая цена для услуг «от»</div>
+      {% for item in minimum_services %}
+      <div class="price-row" data-service="{{ item.service.pk }}" hidden>
+        <label for="price_{{ item.service.pk }}">{{ item.service.name }}, от {{ item.service.price|money }}</label>
+        <input type="text" inputmode="decimal" autocomplete="off" name="price_{{ item.service.pk }}" id="price_{{ item.service.pk }}" value="{{ item.value }}" placeholder="Например {{ item.service.price|floatformat:0 }}" disabled>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="field-title">Кто моет</div>
+    <div class="choices tiles">{{ form.washers }}</div>{{ form.washers.errors }}
+    <label for="id_box">{{ form.box.label }}</label>
+        {{ form.box }}{{ form.box.errors }}
+    <label for="id_discount">{{ form.discount.label }}</label>
+        {{ form.discount }}{{ form.discount.errors }}
+    <label for="id_comment">{{ form.comment.label }}</label>
+        {{ form.comment }}{{ form.comment.errors }}
+  </div>
+
+  {{ form.photo_token }}{{ form.capture_source }}{% if is_edit %}{{ form.updated_at }}{% endif %}
+  <button type="submit" class="btn btn-primary btn-wide" style="max-width:20rem;">{% if is_edit %}Сохранить{% else %}Оформить заказ{% endif %}</button>
+</form>
+
+{{ car_owners|json_script:"car-owners" }}
+{{ car_classes|json_script:"car-classes" }}
+<script>
+(function () {
+  var form = document.getElementById("order-form");
+  if (!form) return;
+
+  // Выбрали машину — владелец подставляется сам.
+  var carOwners = JSON.parse(document.getElementById("car-owners").textContent);
+  var carClasses = JSON.parse(document.getElementById("car-classes").textContent);
+  var carField = document.getElementById("id_car");
+  var clientField = document.getElementById("id_client");
+
+  // Класс машины: показываем услуги этого класса и услуги для любого класса.
+  var classRadios = document.querySelectorAll('input[name="car_class"]');
+  var serviceBoxes = document.querySelectorAll('input[name="services"]');
+  var classHint = document.getElementById("car-class-hint");
+  var pricesBlock = document.getElementById("custom-prices");
+
+  function currentClass() {
+    var r = document.querySelector('input[name="car_class"]:checked');
+    return r ? r.value : "";
+  }
+
+  function applyPrices() {
+    if (!pricesBlock) return;
+    var any = false;
+    serviceBoxes.forEach(function (box) {
+      if (box.dataset.min !== "1") return;
+      var row = pricesBlock.querySelector('.price-row[data-service="' + box.value + '"]');
+      if (!row) return;
+      var on = box.checked && !box.closest("div").hidden;
+      row.hidden = !on;
+      var input = row.querySelector("input");
+      input.disabled = !on;
+      input.required = on;
+      if (on) any = true;
+    });
+    pricesBlock.hidden = !any;
+  }
+
+  function applyClass() {
+    if (!classRadios.length) { applyPrices(); return; }
+    var cls = currentClass();
+    serviceBoxes.forEach(function (box) {
+      var own = box.dataset.class || "";
+      var show = !own || own === cls;
+      box.closest("div").hidden = !show;
+      if (!show) box.checked = false;
+    });
+    if (classHint) classHint.hidden = !!cls;
+    applyPrices();
+  }
+
+  function setClass(value) {
+    classRadios.forEach(function (r) { r.checked = r.value === String(value); });
+    applyClass();
+  }
+
+  classRadios.forEach(function (r) { r.addEventListener("change", applyClass); });
+  serviceBoxes.forEach(function (box) { box.addEventListener("change", applyPrices); });
+
+  if (carField && clientField) {
+    carField.addEventListener("change", function () {
+      var owner = carOwners[carField.value];
+      if (owner) clientField.value = String(owner);
+      var cls = carClasses[carField.value];
+      if (cls) setClass(cls);
+    });
+  }
+  if (!currentClass() && carField && carClasses[carField.value]) {
+    setClass(carClasses[carField.value]);
+  } else {
+    applyClass();
+  }
+
+  var discountSelect = document.getElementById("id_discount");
+  var commentField = document.getElementById("id_comment");
+  var reasonPrefix = "{{ discount_reason_prefix|escapejs }}";
+  var reasonDiscountIds = new Set({{ discount_ids_requiring_reason|default:"[]" }});
+
+  function selectedDiscountNeedsReason() {
+    if (!discountSelect || !discountSelect.value) return false;
+    return reasonDiscountIds.has(Number(discountSelect.value));
+  }
+
+  function upsertDiscountReason(reasonText) {
+    if (!commentField) return;
+    var existing = (commentField.value || "");
+    var lines = existing.split(/\r?\n/);
+    var nextLines = [];
+    var replaced = false;
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i].trim();
+      if (line.toLowerCase().indexOf(reasonPrefix.toLowerCase()) === 0) {
+        if (!replaced) {
+          nextLines.push(reasonPrefix + " " + reasonText);
+          replaced = true;
+        }
+      } else {
+        nextLines.push(lines[i]);
+      }
+    }
+    if (!replaced) {
+      nextLines.unshift(reasonPrefix + " " + reasonText);
+    }
+    commentField.value = nextLines.join("\n").trim();
+  }
+
+  function extractCurrentReason() {
+    if (!commentField) return "";
+    var lines = (commentField.value || "").split(/\r?\n/);
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i].trim();
+      if (line.toLowerCase().indexOf(reasonPrefix.toLowerCase()) === 0) {
+        return line.slice(reasonPrefix.length).trim();
+      }
+    }
+    return "";
+  }
+
+  form.addEventListener("submit", function (evt) {
+    if (selectedDiscountNeedsReason()) {
+      var currentReason = extractCurrentReason();
+      var promptText = "Почему даёте эту скидку? Причину увидит владелец.";
+      var reason = window.prompt(promptText, currentReason);
+      if (reason === null) {
+        evt.preventDefault();
+        return;
+      }
+      reason = reason.trim();
+      if (reason.length < 5) {
+        window.alert("Напишите причину чуть подробнее.");
+        evt.preventDefault();
+        return;
+      }
+      upsertDiscountReason(reason);
+    }
+  });
+
+  {% if is_create %}
+  var MODE_EXISTING = "existing";
+  var MODE_NEW = "new";
+  var exBlock = document.getElementById("client-existing-block");
+  var nwBlock = document.getElementById("client-new-block");
+  if (!exBlock || !nwBlock) return;
+
+  function inputsIn(el) {
+    return el.querySelectorAll("input:not([type=hidden]), select, textarea");
+  }
+
+  var PHONE_COMMENT = "phone_comment";
+  var PLATE_COMMENT = "plate_comment";
+
+  function applyPhonePlateModes() {
+    var p = document.querySelector('input[name="phone_entry_mode"]:checked');
+    var phoneInp = document.getElementById("id_new_client_phone");
+    if (phoneInp) {
+      phoneInp.disabled = p && p.value === PHONE_COMMENT;
+    }
+    var pl = document.querySelector('input[name="plate_entry_mode"]:checked');
+    var plateInp = document.getElementById("id_new_car_plate");
+    if (plateInp) {
+      plateInp.disabled = pl && pl.value === PLATE_COMMENT;
+    }
+  }
+
+  var photoInput = document.getElementById("order-photo-input");
+  var previewWrap = document.getElementById("anpr-preview-wrap");
+  var previewImg = document.getElementById("anpr-preview-img");
+  var anprBtn = document.getElementById("anpr-recognize-btn");
+  var anprStatus = document.getElementById("anpr-status");
+  var tokenField = document.getElementById("id_photo_token");
+  var sourceField = document.getElementById("id_capture_source");
+
+  function setAnprStatus(text, isError) {
+    if (!anprStatus) return;
+    anprStatus.textContent = text || "";
+    anprStatus.style.color = isError ? "var(--bad)" : "var(--muted)";
+  }
+
+  if (photoInput && previewWrap && previewImg) {
+    photoInput.addEventListener("change", function () {
+      var file = photoInput.files && photoInput.files[0];
+      if (!file) {
+        previewWrap.style.display = "none";
+        return;
+      }
+      previewImg.src = URL.createObjectURL(file);
+      previewWrap.style.display = "block";
+      setAnprStatus("");
+    });
+  }
+
+  function updateExistingOverrides(model, category) {
+    var modelInput = document.getElementById("id_car_model_override");
+    var categoryInput = document.getElementById("id_car_category_override");
+    if (modelInput && model) modelInput.value = model;
+    if (categoryInput && category) categoryInput.value = category;
+  }
+
+  function ensurePlateRuMode() {
+    var plateRu = document.querySelector('input[name="plate_entry_mode"][value="plate_ru"]');
+    if (plateRu) plateRu.checked = true;
+    applyPhonePlateModes();
+  }
+
+  function fillNewClientFromAnpr(result) {
+    var newPlateInput = document.getElementById("id_new_car_plate");
+    var newModelInput = document.getElementById("id_new_car_model");
+    var newCategoryInput = document.getElementById("id_new_car_category");
+    var newClientName = document.getElementById("id_new_client_name");
+    var plateValue = result.plate || result.plate_raw || "";
+    if (plateValue) ensurePlateRuMode();
+    if (newPlateInput && plateValue) newPlateInput.value = plateValue;
+    if (newModelInput && result.car_model) newModelInput.value = result.car_model;
+    if (newCategoryInput && result.car_class) newCategoryInput.value = result.car_class;
+    if (newClientName && result.client_name && !newClientName.value.trim()) {
+      newClientName.value = result.client_name;
+    }
+  }
+
+  function applyAnprResult(result) {
+    var modeRadios = document.querySelectorAll('input[name="client_mode"]');
+    var clientSelect = document.getElementById("id_client");
+    var carSelect = document.getElementById("id_car");
+    var autofillMode = result.autofill_mode || (result.matched ? "existing" : (result.plate || result.plate_raw ? "new_client" : "none"));
+    var currentMode = document.querySelector('input[name="client_mode"]:checked');
+    var alreadyNew = currentMode && currentMode.value === MODE_NEW;
+
+    if (tokenField) tokenField.value = result.photo_token || "";
+    if (sourceField) sourceField.value = "anpr";
+
+    if (autofillMode === "existing" && clientSelect && carSelect) {
+      modeRadios.forEach(function (radio) {
+        radio.checked = radio.value === MODE_EXISTING;
+      });
+      applyMode(MODE_EXISTING);
+      if (result.client_id) clientSelect.value = String(result.client_id);
+      if (result.car_id) carSelect.value = String(result.car_id);
+      updateExistingOverrides(result.car_model || "", result.car_class || "");
+      setAnprStatus("Узнали машину: клиент и номер подставлены.");
+      return;
+    }
+
+    if (autofillMode === "new_client") {
+      if (!alreadyNew) {
+        modeRadios.forEach(function (radio) {
+          radio.checked = radio.value === MODE_NEW;
+        });
+      }
+      applyMode(MODE_NEW);
+      fillNewClientFromAnpr(result);
+      setAnprStatus(
+        alreadyNew
+          ? "Номер подставлен. Осталось указать имя клиента."
+          : "Номер подставлен. Этой машины у нас ещё не было — укажите имя клиента."
+      );
+      return;
+    }
+
+    setAnprStatus(
+      "Не удалось прочитать номер. Введите его вручную.",
+      true
+    );
+  }
+
+  function getCsrfToken() {
+    var csrfInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    return csrfInput ? csrfInput.value : "";
+  }
+
+  if (anprBtn) {
+    anprBtn.addEventListener("click", function () {
+      if (!photoInput || !photoInput.files || !photoInput.files[0]) {
+        setAnprStatus("Сначала выберите фото.", true);
+        return;
+      }
+      var fd = new FormData();
+      fd.append("photo", photoInput.files[0]);
+      setAnprStatus("Читаем номер…");
+      anprBtn.disabled = true;
+      fetch("{% url 'orders:anpr_recognize' %}", {
+        method: "POST",
+        headers: {
+          "X-CSRFToken": getCsrfToken()
+        },
+        body: fd
+      })
+        .then(function (resp) {
+          return resp.json().then(function (data) {
+            return { ok: resp.ok, data: data };
+          });
+        })
+        .then(function (payload) {
+          if (!payload.ok || !payload.data.ok) {
+            var errs = (payload.data && payload.data.errors) || ["Не удалось прочитать номер."];
+            setAnprStatus(errs.join(" "), true);
+            return;
+          }
+          applyAnprResult(payload.data.result || {});
+        })
+        .catch(function () {
+          setAnprStatus("Не удалось прочитать номер. Введите его вручную.", true);
+        })
+        .finally(function () {
+          anprBtn.disabled = false;
+        });
+    });
+  }
+
+  function applyMode(mode) {
+    var existing = mode === MODE_EXISTING;
+    exBlock.hidden = !existing;
+    nwBlock.hidden = existing;
+    inputsIn(exBlock).forEach(function (inp) { inp.disabled = !existing; });
+    inputsIn(nwBlock).forEach(function (inp) { inp.disabled = existing; });
+    if (!existing) {
+      applyPhonePlateModes();
+    }
+  }
+
+  document.querySelectorAll('input[name="client_mode"]').forEach(function (radio) {
+    radio.addEventListener("change", function () { applyMode(radio.value); });
+  });
+  document.querySelectorAll('input[name="phone_entry_mode"]').forEach(function (radio) {
+    radio.addEventListener("change", applyPhonePlateModes);
+  });
+  document.querySelectorAll('input[name="plate_entry_mode"]').forEach(function (radio) {
+    radio.addEventListener("change", applyPhonePlateModes);
+  });
+
+  var checked = document.querySelector('input[name="client_mode"]:checked');
+  applyMode(checked ? checked.value : MODE_EXISTING);
+  {% endif %}
+})();
+</script>
+{% endblock %}

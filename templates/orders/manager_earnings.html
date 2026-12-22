@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Мой заработок{% endblock %}
+{% block content %}
+<div class="head"><h1>Мой заработок</h1></div>
+<p class="lead">Здесь заказы, которые оформили вы. Заказ появляется, когда клиент заплатил. Доля считается от полной цены. Скидка её уменьшает, только если у скидки так выбрано.</p>
+{% include "_period.html" %}
+<div class="card facts"><div><div class="label">Заработано за период</div><div class="value">{{ total_earn|money }}</div></div><div><div class="label">Оплаченных заказов</div><div class="value">{{ rows|length }}</div></div></div>
+<div class="card flush">
+  <table class="data stack">
+    <thead><tr><th>Машина</th><th>Клиент</th><th>Оплачен</th><th class="r">Моя доля</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td data-label="Машина"><a href="{% url 'orders:detail' row.order.pk %}">{{ row.order.car.license_plate|default:"Без номера" }}</a></td>
+          <td data-label="Клиент">{{ row.order.client.full_name|default:"—" }}</td>
+          <td data-label="Оплачен">{% with p=row.order.payments.all|first %}{{ p.paid_at|date:"d.m.Y H:i" }}{% endwith %}</td>
+          <td data-label="Моя доля" class="r">{{ row.earn|money }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="4" class="empty">За эти дни оплаченных заказов нет.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Итоги смены №{{ shift.pk }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Итоги смены №{{ shift.pk }}</h1><span class="muted">{{ shift.business_date|date:"d.m.Y" }}{% if shift.status == "open" %}, ещё идёт{% endif %}</span>
+  <div class="push"><button type="button" class="btn btn-plain" onclick="window.print()">Напечатать</button><a href="{% url 'shifts:z_report_csv' shift.pk %}" class="btn btn-plain">Скачать для Excel</a></div>
+</div>
+<div class="card facts">
+  <div><div class="label">Выручка</div><div class="value">{{ expected_revenue|money }}</div></div>
+  <div><div class="label">Оплачено заказов</div><div class="value">{{ closed_orders_count }}</div></div>
+  <div><div class="label">Должно быть в кассе</div><div class="value">{{ expected_cash|money }}</div></div>
+  {% if shift.status == "closed" %}
+  <div><div class="label">Посчитали в кассе</div><div class="value">{{ actual_cash|money }}</div></div>
+  <div><div class="label">Расхождение</div><div class="value {% if variance %}bad{% endif %}">{{ variance|money }}</div></div>
+  {% endif %}
+</div>
+<div class="cols">
+  <div class="card"><h2>Чем платили</h2><ul class="plain">
+    {% for row in payment_types %}<li><span>{{ row.label }} <span class="muted">({{ row.payments_count }})</span></span> <span class="num">{{ row.revenue|money }}</span></li>{% empty %}<li class="empty">Оплат не было.</li>{% endfor %}</ul></div>
+  <div class="card"><h2>Кто работал</h2><dl class="grid">
+    <dt>Менеджеры</dt><dd>{{ attendance.managers|join:", "|default:"—" }}</dd>
+    <dt>Мойщики</dt><dd>{{ attendance.washers|join:", "|default:"—" }}</dd>
+    {% if ready_for_payment_count %}<dt>Ждут оплаты</dt><dd>{{ ready_for_payment_count }}</dd>{% endif %}
+    {% if shift.close_comment %}<dt>Комментарий</dt><dd>{{ shift.close_comment }}</dd>{% endif %}</dl></div>
+</div>
+{% if cash_operations %}<div class="card flush"><h2>Касса за смену</h2>
+  <table class="data stack">
+    <thead><tr><th>Время</th><th>Что сделали</th><th>Комментарий</th><th class="r">Сумма</th></tr></thead>
+    <tbody>{% for op in cash_operations %}<tr><td data-label="Время">{{ op.occurred_at|date:"H:i" }}</td><td data-label="Что сделали">{{ op.get_operation_type_display }}</td><td data-label="Комментарий">{{ op.comment }}</td><td data-label="Сумма" class="r">{% if op.operation_type == "withdrawal" or op.operation_type == "expense" %}{{ op.amount|minus }}{% else %}{{ op.amount|money }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>{% endif %}
+<p class="muted small">Это внутренние итоги программы, а не чек кассового аппарата. <a href="{% url 'glossary' %}#summary" class="no-print">Подробнее в словарике</a></p>
+{% endblock %}

@@ -1,0 +1,6 @@
+<form method="get" class="card filter">
+  <div><label for="date_from">С</label><input type="date" id="date_from" name="date_from" value="{{ date_from|date:'Y-m-d' }}"></div>
+  <div><label for="date_to">По</label><input type="date" id="date_to" name="date_to" value="{{ date_to|date:'Y-m-d' }}"></div>
+  <button type="submit" class="btn btn-primary">Показать</button>
+  {% if shift_link and open_shift %}<a href="?by_shift=1" class="btn btn-plain">Текущая смена</a>{% endif %}
+</form>

@@ -1,0 +1,79 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${PGDATABASE}
+      POSTGRES_USER: ${PGUSER}
+      POSTGRES_PASSWORD: ${PGPASSWORD}
+    volumes:
+      - carwash_pg:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER} -d ${PGDATABASE}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  anpr:
+    build:
+      context: .
+      dockerfile: docker/anpr-service/Dockerfile
+    environment:
+      ANPR_ENGINE: ${ANPR_ENGINE:-runoi}
+      ANPR_API_TOKEN: ${ANPR_API_TOKEN}
+      ANPR_RATE_LIMIT_PER_MINUTE: ${ANPR_RATE_LIMIT_PER_MINUTE:-240}
+      ANPR_MAX_IMAGE_BYTES: ${ANPR_MAX_IMAGE_BYTES:-8388608}
+      RUNOI_REPO_PATH: ${RUNOI_REPO_PATH:-/opt/runoi-anpr}
+      RUNOI_YOLO_MODEL_PATH: ${RUNOI_YOLO_MODEL_PATH}
+      RUNOI_OCR_MODEL_PATH: ${RUNOI_OCR_MODEL_PATH}
+      RUNOI_DEVICE: ${RUNOI_DEVICE:-cpu}
+    volumes:
+      - ${RUNOI_HOST_PATH}:${RUNOI_REPO_PATH:-/opt/runoi-anpr}:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS}
+      DJANGO_SESSION_COOKIE_SECURE: "true"
+      DJANGO_CSRF_COOKIE_SECURE: "true"
+      DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-false}
+      DJANGO_SECURE_HSTS_SECONDS: ${DJANGO_SECURE_HSTS_SECONDS:-0}
+      DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS: ${DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS:-false}
+      DJANGO_SECURE_HSTS_PRELOAD: ${DJANGO_SECURE_HSTS_PRELOAD:-false}
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${PGDATABASE}
+      PGUSER: ${PGUSER}
+      PGPASSWORD: ${PGPASSWORD}
+      DJANGO_CREATE_SUPERUSER: "0"
+      SHIFT_GATE_MODE: strict
+      ANPR_ENABLED: ${ANPR_ENABLED:-true}
+      ANPR_API_URL: ${ANPR_API_URL:-http://anpr:8081/recognize}
+      ANPR_API_TOKEN: ${ANPR_API_TOKEN}
+      ANPR_TIMEOUT_SEC: ${ANPR_TIMEOUT_SEC:-8}
+      ANPR_MIN_CONFIDENCE: ${ANPR_MIN_CONFIDENCE:-0.75}
+    depends_on:
+      db:
+        condition: service_healthy
+      anpr:
+        condition: service_healthy
+
+volumes:
+  carwash_pg:

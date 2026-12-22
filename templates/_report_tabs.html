@@ -1,0 +1,10 @@
+{% if ui_is_owner %}
+<nav class="tabs" aria-label="Отчёты">
+  {% with at=request.resolver_match.view_name %}
+  <a href="{% url 'reports' %}" {% if at == "reports" %}aria-current="page"{% endif %}>Выручка</a>
+  <a href="{% url 'margin_report' %}" {% if at == "margin_report" %}aria-current="page"{% endif %}>Доход</a>
+  <a href="{% url 'pl_lite' %}" {% if at == "pl_lite" %}aria-current="page"{% endif %}>Выручка и выплаты</a>
+  <a href="{% url 'shifts:list' %}" {% if at == "shifts:list" %}aria-current="page"{% endif %}>Прошлые смены</a>
+  {% endwith %}
+</nav>
+{% endif %}

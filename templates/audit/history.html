@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load audit_extras %}
+{% block title %}Журнал действий{% endblock %}
+{% block content %}
+<div class="head"><h1>Журнал действий</h1></div>
+<p class="lead">Программа сама записывает, кто, когда и что изменил. Исправить или удалить запись нельзя.</p>
+<form method="get" class="card filter">
+  <div><label for="table">Что</label><select id="table" name="table"><option value="">Всё</option>{% for t, label in table_options %}<option value="{{ t }}" {% if filters.table == t %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div><label for="action">Действие</label><select id="action" name="action"><option value="">Любое</option>{% for val, label in action_options %}<option value="{{ val }}" {% if filters.action == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div><label for="changed_by">Кто</label><select id="changed_by" name="changed_by"><option value="">Все</option>{% for uid, uname in changed_by_options %}<option value="{{ uid }}" {% if filters.changed_by == uid|stringformat:"s" %}selected{% endif %}>{{ uname }}</option>{% endfor %}</select></div>
+  <div><label for="date_from">С</label><input id="date_from" type="date" name="date_from" value="{{ filters.date_from }}"></div>
+  <div><label for="date_to">По</label><input id="date_to" type="date" name="date_to" value="{{ filters.date_to }}"></div>
+  <div><label for="q">Слово в комментарии</label><input id="q" type="text" name="q" value="{{ filters.q }}"></div>
+  <button type="submit" class="btn btn-primary">Показать</button>
+  <a href="{% url 'audit:history' %}" class="btn btn-plain">Сбросить</a>
+</form>
+<div class="card flush"><table class="data stack">
+  <thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Подробности</th></tr></thead>
+  <tbody>{% for e in entries %}<tr><td data-label="Когда" class="num">{{ e.changed_at|date:"d.m.Y H:i" }}</td>
+          <td data-label="Кто">{{ e.changed_by.username|default:"программа" }}</td>
+          <td data-label="Что">{% if e.table_name == "orders" %}<a href="{% url 'audit:order_history' e.record_id %}">Заказ №{{ e.record_id }}</a>{% elif e.table_name == "order_services" or e.table_name == "order_washers" %}{{ e.table_name|table_label }} <a href="{% url 'audit:order_history' e.record_id %}">№{{ e.record_id }}</a>{% elif e.table_name == "work_shifts" %}Смена №{{ e.record_id }}{% else %}{{ e.table_name|table_label }}{% endif %}: {{ e.action|action_label|lower }}</td>
+          <td data-label="" class="wide">{% for line in e.ui_lines %}<div>{{ line }}</div>{% endfor %}{% with c=e.comment|comment_text %}{% if c %}<div {% if e|is_discount_reason_entry %}class="badge badge-cancelled" style="white-space:normal;"{% endif %}>{{ c }}</div>{% endif %}{% endwith %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="empty">Ничего не нашлось. Попробуйте сбросить условия.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if is_paginated %}<p class="muted">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}&table={{ filters.table }}&action={{ filters.action }}&changed_by={{ filters.changed_by }}&date_from={{ filters.date_from }}&date_to={{ filters.date_to }}&q={{ filters.q|urlencode }}">Новее</a>{% endif %}
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}&table={{ filters.table }}&action={{ filters.action }}&changed_by={{ filters.changed_by }}&date_from={{ filters.date_from }}&date_to={{ filters.date_to }}&q={{ filters.q|urlencode }}">Раньше</a>{% endif %}</p>{% endif %}
+{% endblock %}

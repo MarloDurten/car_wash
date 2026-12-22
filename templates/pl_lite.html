@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Выручка и выплаты{% endblock %}
+{% block content %}
+<div class="head"><h1>Отчёты</h1>{% if by_shift and report_shift %}<span class="muted">смена №{{ report_shift.pk }}</span>{% endif %}</div>
+{% include "_report_tabs.html" %}
+<p class="lead">Сколько денег пришло от клиентов и сколько уже выдали сотрудникам. Аренда, химия и другие расходы здесь не учтены.</p>
+{% include "_period.html" with shift_link=1 %}
+<div class="card narrow"><ul class="plain">
+  <li><span>Выручка</span> <span class="num">{{ revenue|money }}</span></li>
+  <li><span>Выдано сотрудникам</span> <span class="num">{{ staffing_cash_out|minus }}</span></li>
+  <li><strong>Осталось</strong> <strong class="num">{{ operating_result|money }}</strong></li>
+</ul></div>
+<p class="muted">За эти же дни сотрудники заработали {{ accrued_total|money }}. <a href="{% url 'glossary' %}#cashflow">Чем эта страница отличается от «Дохода»</a></p>
+{% endblock %}

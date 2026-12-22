@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Смена №{{ shift.pk }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Смена №{{ shift.pk }}</h1><span class="muted">{{ shift.get_status_display }}</span>
+  <div class="push">
+    <a href="{% url 'shifts:z_report' shift.pk %}" class="btn btn-plain">Итоги смены</a>
+    {% if shift.status == "open" %}<a href="{% url 'shifts:close' %}" class="btn btn-primary">Закрыть смену</a>{% endif %}
+  </div>
+</div>
+<div class="cols">
+  <div class="card">
+    <h2>О смене</h2>
+    <dl class="grid">
+      <dt>Открыта</dt><dd>{{ shift.opened_at|date:"d.m.Y H:i" }}, {{ shift.opened_by.username }}</dd>
+      {% if shift.closed_at %}<dt>Закрыта</dt><dd>{{ shift.closed_at|date:"d.m.Y H:i" }}{% if shift.closed_by %}, {{ shift.closed_by.username }}{% endif %}</dd>
+      <dt>Расхождение</dt><dd {% if shift.variance %}class="bad"{% endif %}>{{ shift.variance|money }}</dd>{% endif %}
+      {% if shift.close_comment %}<dt>Комментарий</dt><dd>{{ shift.close_comment }}</dd>{% endif %}
+      <dt>Менеджеры</dt><dd>{{ attendance.managers|join:", "|default:"—" }}</dd>
+      <dt>Мойщики</dt><dd>{{ attendance.washers|join:", "|default:"—" }}</dd>
+      <dt>Заказов</dt><dd>{{ orders_count }}</dd>
+    </dl>
+    {% if attendance_form %}
+      <form method="post" action="{% url 'shifts:attendance_add' shift.pk %}" class="form">{% csrf_token %}
+        <label for="id_employee">Добавить сотрудника в смену</label>{{ attendance_form.employee }}
+        <div class="actions"><button class="btn btn-plain">Добавить в смену</button></div></form>
+    {% endif %}
+  </div>
+  {% if cash_operation_form %}
+  <div class="card">
+    <h2>Записать операцию с кассой</h2>
+    <p class="muted">Размен, аванс, покупка химии — всё, кроме оплат от клиентов.</p>
+    <form method="post" action="{% url 'shifts:cash_operation_create' shift.pk %}" class="form">{% csrf_token %}{{ cash_operation_form.as_p }}<div class="actions"><button class="btn btn-primary">Записать</button></div></form>
+  </div>
+  {% endif %}
+</div>
+{% if cash_operations %}<div class="card flush"><h2>Касса за смену</h2>
+  <table class="data stack">
+    <thead><tr><th>Время</th><th>Что сделали</th><th>Комментарий</th><th class="r">Сумма</th></tr></thead>
+    <tbody>{% for op in cash_operations %}<tr><td data-label="Время">{{ op.occurred_at|date:"H:i" }}</td><td data-label="Что сделали">{{ op.get_operation_type_display }}</td><td data-label="Комментарий">{{ op.comment }}</td><td data-label="Сумма" class="r">{% if op.operation_type == "withdrawal" or op.operation_type == "expense" %}{{ op.amount|minus }}{% else %}{{ op.amount|money }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>{% endif %}
+{% endblock %}

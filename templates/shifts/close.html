@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Закрыть смену{% endblock %}
+{% block content %}
+<div class="head"><h1>Закрыть смену №{{ shift.pk }}</h1></div>
+{% if unfinished_count %}<p class="notice warning">Незавершённых заказов: {{ unfinished_count }}. <a href="{% url 'orders:list' %}">Закройте или отмените их</a>. Если машины остаются на ночь, напишите об этом в комментарии — заказы перейдут в следующую смену.</p>{% endif %}
+<div class="card facts">
+  <div><div class="label">Выручка за смену</div><div class="value">{{ expected_revenue|money }}</div></div>
+  <div><div class="label">Должно быть в кассе</div><div class="value">{{ expected_cash|money }}</div><div class="note">только наличные, вместе с разменом</div></div>
+</div>
+<form method="post" class="card narrow">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <label for="id_actual_cash">{{ form.actual_cash.label }}</label>{{ form.actual_cash }}{{ form.actual_cash.errors }}
+  <p class="muted small" style="margin-top:.3rem;">Пересчитайте деньги и исправьте сумму, если она другая.</p>
+  <label for="id_comment">{{ form.comment.label }}</label>{{ form.comment }}{{ form.comment.errors }}
+  <div class="actions"><button type="submit" class="btn btn-primary btn-wide">Закрыть смену</button></div>
+</form>
+{% endblock %}

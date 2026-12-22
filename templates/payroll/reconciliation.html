@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Зарплата{% endblock %}
+{% block content %}
+<div class="head"><h1>Зарплата</h1><div class="push"><a href="{% url 'payroll:list' %}" class="btn btn-plain">Все выплаты</a><a href="{% url 'payroll:create' %}" class="btn btn-primary">Выдать деньги</a></div></div>
+{% include "_period.html" %}
+<div class="card flush"><table class="data stack">
+  <thead><tr><th>Сотрудник</th><th class="r">Заработано</th><th class="r">Выдано</th><th class="r">Осталось выдать</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td data-label="Сотрудник"><strong>{{ r.username }}</strong></td><td data-label="Заработано" class="r">{{ r.accrued|money }}</td><td data-label="Выдано" class="r">{{ r.paid|money }}</td><td data-label="Осталось выдать" class="r {% if r.balance < 0 %}bad{% endif %}"><strong>{{ r.balance|money }}</strong></td></tr>
+  {% empty %}<tr><td colspan="4" class="empty">За эти дни никто ничего не заработал и не получил.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

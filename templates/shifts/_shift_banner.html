@@ -1,0 +1,11 @@
+{% if open_work_shift %}
+  <div class="shift"><div class="wrap">
+    <span><strong>Смена №{{ open_work_shift.pk }}</strong> открыта с {{ open_work_shift.opened_at|date:"H:i" }}</span>
+    {% if shift_attendance_summary.washers %}<span>Моют: {{ shift_attendance_summary.washers|join:", " }}</span>{% endif %}
+    {% if ui_can_manage %}<a class="push" href="{% url 'shifts:close' %}">Закрыть смену</a>{% endif %}
+  </div></div>
+{% elif ui_can_manage %}
+  <div class="shift closed"><div class="wrap">
+    <span>Смена ещё не открыта: без неё нельзя оформить заказ и принять оплату.</span>
+  </div></div>
+{% endif %}

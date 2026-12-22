@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Выплаты{% endblock %}
+{% block content %}
+<div class="head"><h1>Выплаты</h1><div class="push"><a href="{% url 'payroll:reconciliation' %}" class="btn btn-plain">Кому сколько осталось</a><a href="{% url 'payroll:create' %}" class="btn btn-primary">Выдать деньги</a></div></div>
+<div class="card flush"><table class="data stack">
+  <thead><tr><th>Когда</th><th>Кому</th><th>Что</th><th>Кто записал</th><th class="r">Сумма</th></tr></thead>
+  <tbody>{% for p in payouts %}<tr><td data-label="Когда">{{ p.paid_at|date:"d.m.Y H:i" }}</td><td data-label="Кому"><strong>{{ p.employee.username }}</strong></td><td data-label="Что">{{ p.get_payout_type_display }}</td><td data-label="Кто записал">{{ p.recorded_by.username|default:"—" }}</td><td data-label="Сумма" class="r">{{ p.amount|money }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="empty">Выплат пока не было.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

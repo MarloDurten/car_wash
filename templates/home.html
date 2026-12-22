@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Добро пожаловать{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ brand }}</h1>
+  {% if user.is_authenticated %}
+    <p style="margin-top:.75rem;">Вам ещё не назначили должность, поэтому разделы закрыты. Попросите владельца указать её в настройках.</p>
+  {% else %}
+    <p style="margin-top:.75rem;">Заказы, смены и зарплата автомойки.</p>
+    <a href="{% url 'login' %}" class="btn btn-primary">Войти</a>
+  {% endif %}
+</div>
+{% endblock %}
