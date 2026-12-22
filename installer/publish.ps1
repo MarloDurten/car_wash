@@ -19,6 +19,15 @@ function Invoke-GitQuiet {
     return $LASTEXITCODE
 }
 
+# Здесь же при необходимости открывается окно входа в GitHub, поэтому сообщения git не прячутся.
+function Get-RemoteTags {
+    $ErrorActionPreference = 'Continue'
+    Write-Host 'Связываюсь с GitHub. Если откроется окно входа — войдите.'
+    $lines = @(& git ls-remote --tags origin)
+    if ($LASTEXITCODE -ne 0) { throw 'GitHub не ответил или не пустил. Причина — в строках от git выше.' }
+    return $lines | ForEach-Object { ($_ -split 'refs/tags/')[-1] -replace '\^\{\}$', '' }
+}
+
 function Read-Line([string]$Prompt) { return ([string](Read-Host $Prompt)).Trim() }
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -41,11 +50,23 @@ if (-not (& git config user.name)) {
     Invoke-Git config user.email (Read-Line 'Почта, с которой вы зарегистрированы на GitHub')
 }
 
+# --- Версия, которая уже сохранена, но не дошла до GitHub (например, не прошёл вход) ---
+$taken = @(& git tag --list 'v*')
+$remoteTags = @(Get-RemoteTags)
+$unsent = @($taken | Where-Object { $remoteTags -notcontains $_ })
+if ($unsent) {
+    Write-Step "Отправляю на GitHub то, что не дошло в прошлый раз: $($unsent -join ', ')"
+    Write-Host 'Если откроется окно входа в GitHub — войдите.'
+    Invoke-Git push --quiet -u origin main
+    foreach ($tag in $unsent) { Invoke-Git push --quiet origin $tag }
+    $repo = (& git remote get-url origin) -replace '\.git$', ''
+    Write-Host "`nГотово. GitHub проверит программу тестами и выпустит версию. Следить: $repo/actions" -ForegroundColor Green
+    exit 0
+}
+
 # --- Номер версии ---
 $versionFile = Join-Path $Project 'VERSION'
 $current = (Get-Content $versionFile -TotalCount 1).Trim()
-Invoke-GitQuiet fetch --quiet --tags origin | Out-Null
-$taken = @(& git tag --list 'v*')
 $suggest = $current
 if ($taken -contains "v$current") {
     $parts = $current.Split('.')
