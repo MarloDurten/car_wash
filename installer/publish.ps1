@@ -20,13 +20,18 @@ function Invoke-GitQuiet {
 }
 
 # Здесь же при необходимости открывается окно входа в GitHub, поэтому сообщения git не прячутся.
-function Get-RemoteTags {
+function Get-RemoteRefs {
     $ErrorActionPreference = 'Continue'
     Write-Host 'Связываюсь с GitHub. Если откроется окно входа — войдите.'
-    $lines = @(& git ls-remote --tags origin)
+    $lines = @(& git ls-remote origin)
     if ($LASTEXITCODE -ne 0) { throw 'GitHub не ответил или не пустил. Причина — в строках от git выше.' }
-    return $lines | ForEach-Object { ($_ -split 'refs/tags/')[-1] -replace '\^\{\}$', '' }
+    foreach ($line in $lines) {
+        $parts = $line -split '\s+'
+        if ($parts.Count -ge 2) { [pscustomobject]@{ Sha = $parts[0]; Name = $parts[1] } }
+    }
 }
+
+function Get-RepoPage { return ((& git remote get-url origin) -replace '\.git$', '') }
 
 function Read-Line([string]$Prompt) { return ([string](Read-Host $Prompt)).Trim() }
 
@@ -50,17 +55,33 @@ if (-not (& git config user.name)) {
     Invoke-Git config user.email (Read-Line 'Почта, с которой вы зарегистрированы на GitHub')
 }
 
-# --- Версия, которая уже сохранена, но не дошла до GitHub (например, не прошёл вход) ---
-$taken = @(& git tag --list 'v*')
-$remoteTags = @(Get-RemoteTags)
-$unsent = @($taken | Where-Object { $remoteTags -notcontains $_ })
-if ($unsent) {
-    Write-Step "Отправляю на GitHub то, что не дошло в прошлый раз: $($unsent -join ', ')"
-    Write-Host 'Если откроется окно входа в GitHub — войдите.'
+# --- Сверка с GitHub ---
+$remote = @(Get-RemoteRefs)
+$taken = @($remote | Where-Object { $_.Name -like 'refs/tags/v*' } | ForEach-Object { $_.Name.Substring(10) -replace '\^\{\}$', '' } | Select-Object -Unique)
+$remoteMain = ($remote | Where-Object { $_.Name -eq 'refs/heads/main' } | Select-Object -First 1).Sha
+$localMain = ''
+if ((Invoke-GitQuiet rev-parse --verify --quiet HEAD) -eq 0) { $localMain = (& git rev-parse HEAD).Trim() }
+
+if ($localMain -and $remoteMain -and $localMain -ne $remoteMain) {
+    if ((Invoke-GitQuiet cat-file -e "$remoteMain^{commit}") -ne 0) { Invoke-Git fetch --quiet origin main }
+    $localIsOld = (Invoke-GitQuiet merge-base --is-ancestor $localMain $remoteMain) -eq 0
+    $remoteIsOld = (Invoke-GitQuiet merge-base --is-ancestor $remoteMain $localMain) -eq 0
+    if (-not $localIsOld) {
+        if ($remoteIsOld) {
+            # Сохранено здесь, но не дошло до GitHub (например, не прошёл вход).
+            Write-Step 'Отправляю на GitHub то, что не дошло в прошлый раз'
+            Invoke-Git push --quiet -u origin main
+            Write-Host "`nГотово. GitHub проверит программу тестами и выпустит версию. Следить: $(Get-RepoPage)/actions" -ForegroundColor Green
+            exit 0
+        }
+        Write-Host 'История на GitHub и здесь разошлась. Беру историю с GitHub; файлы в этой папке остаются как есть.' -ForegroundColor Yellow
+    }
+    # На GitHub есть изменения истории, которых здесь нет. Файлы в папке не трогаются.
+    Invoke-Git reset --quiet $remoteMain
+} elseif ($localMain -and -not $remoteMain) {
+    Write-Step 'Отправляю на GitHub то, что не дошло в прошлый раз'
     Invoke-Git push --quiet -u origin main
-    foreach ($tag in $unsent) { Invoke-Git push --quiet origin $tag }
-    $repo = (& git remote get-url origin) -replace '\.git$', ''
-    Write-Host "`nГотово. GitHub проверит программу тестами и выпустит версию. Следить: $repo/actions" -ForegroundColor Green
+    Write-Host "`nГотово. GitHub проверит программу тестами и выпустит версию. Следить: $(Get-RepoPage)/actions" -ForegroundColor Green
     exit 0
 }
 
@@ -98,19 +119,17 @@ Write-Step "Отправляю версию $version на GitHub"
 Invoke-Git add --all
 $changed = @(& git diff --cached --name-only).Count
 Write-Host "Изменённых файлов: $changed"
-$hasHistory = (Invoke-GitQuiet rev-parse --verify --quiet HEAD) -eq 0
 # Текст передаётся файлом: так русские буквы доходят до git без искажений.
 $messageFile = Join-Path $env:TEMP 'carwash_release_message.txt'
 try {
     [IO.File]::WriteAllText($messageFile, $notes, (New-Object Text.UTF8Encoding($false)))
-    if ($changed -gt 0 -or -not $hasHistory) { Invoke-Git commit --quiet --file $messageFile }
-    Invoke-Git tag --annotate "v$version" --file $messageFile
+    # Описание версии на GitHub берётся из сообщения этого коммита.
+    Invoke-Git commit --quiet --allow-empty --file $messageFile
 } finally { Remove-Item $messageFile -ErrorAction SilentlyContinue }
 Write-Host 'Если откроется окно входа в GitHub — войдите: это нужно один раз.'
 Invoke-Git push --quiet -u origin main
-Invoke-Git push --quiet origin "v$version"
 
-$repo = (& git remote get-url origin) -replace '\.git$', ''
+$repo = Get-RepoPage
 Write-Host "`nГотово. GitHub проверит программу тестами и примерно через 5 минут выпустит версию $version." -ForegroundColor Green
 Write-Host "Следить за проверкой: $repo/actions"
 Write-Host "Выпущенные версии:    $repo/releases"
