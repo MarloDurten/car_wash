@@ -11,6 +11,8 @@ $Packages = Join-Path $PSScriptRoot 'packages'
 if ($env:CRM_PACKAGES) { $Packages = $env:CRM_PACKAGES }
 $UpdatesDir = Join-Path $Root 'updates'
 $UpdateConfigFile = Join-Path $Root 'secrets\update.json'
+# Откуда по умолчанию брать новые версии: открытый репозиторий, ключ не нужен.
+$DefaultUpdateRepo = 'MarloDurten/car_wash'
 $PgService = 'CarWashCRM-PostgreSQL'
 $WebTask    = 'CarWashCRM Web'
 $BackupTask = 'CarWashCRM Backup'

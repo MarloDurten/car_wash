@@ -1,4 +1,5 @@
-﻿# Обновление программы из закрытого репозитория GitHub. Запускается только вручную:
+﻿# Обновление программы с GitHub: по умолчанию из открытого репозитория $DefaultUpdateRepo, без ключа.
+# Закрытый репозиторий — пункт 9 с ключом только на чтение. Запускается только вручную:
 # пункт «Обновить программу» в «Настройке компьютера мойки» или installer\update.bat.
 param([switch]$Configure)
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -35,19 +36,23 @@ function Unprotect-Text([string]$Text) {
     return [Text.Encoding]::UTF8.GetString($bytes)
 }
 
+# Без файла настроек обновления берутся из открытого репозитория по умолчанию, без ключа.
 function Read-UpdateConfig {
-    if (-not (Test-Path $UpdateConfigFile)) { return $null }
+    if (-not (Test-Path $UpdateConfigFile)) { return [pscustomobject]@{ Repo = $DefaultUpdateRepo; Token = '' } }
     $data = Get-Content $UpdateConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    return [pscustomobject]@{ Repo = $data.Repo; Token = (Unprotect-Text $data.Token) }
+    $token = ''
+    if ($data.Token) { $token = Unprotect-Text $data.Token }
+    return [pscustomobject]@{ Repo = $data.Repo; Token = $token }
 }
 
 function Get-GitHubHeaders($Config) {
-    return @{
-        Authorization = "Bearer $($Config.Token)"
+    $headers = @{
         Accept = 'application/vnd.github+json'
         'User-Agent' = 'CarWashCRM-updater'
         'X-GitHub-Api-Version' = '2022-11-28'
     }
+    if ($Config.Token) { $headers.Authorization = "Bearer $($Config.Token)" }
+    return $headers
 }
 
 function Invoke-GitHub([string]$Path, $Config) {
@@ -56,7 +61,8 @@ function Invoke-GitHub([string]$Path, $Config) {
     } catch {
         $status = 0
         if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
-        if ($status -eq 401) { throw 'GitHub не принял ключ: он неверный или срок его действия истёк. Задайте новый: пункт «Настроить обновления».' }
+        if ($status -eq 401) { throw 'GitHub не принял ключ: он неверный или срок его действия истёк. Задайте новый: пункт 9.' }
+        if ($status -eq 403 -and -not $Config.Token) { throw 'GitHub временно ограничил запросы с этого адреса (без ключа — 60 в час). Попробуйте через час.' }
         if ($status -eq 403) { throw 'GitHub отказал в доступе. Проверьте, что у ключа есть право «Contents: Read-only» для этого репозитория.' }
         if ($status -eq 404) { throw 'NOT_FOUND' }
         throw "Не удалось связаться с GitHub: $($_.Exception.Message). Проверьте интернет."
@@ -65,22 +71,26 @@ function Invoke-GitHub([string]$Path, $Config) {
 
 function Set-UpdateConfig {
     Write-Step 'Настройка обновлений'
-    Write-Host 'Нужны название репозитория и ключ доступа только на чтение (как их получить — installer\README.md).'
-    $repo = (Read-Host 'Репозиторий, например ivanov/car-wash-crm').Trim()
+    Write-Host "Сейчас: $((Read-UpdateConfig).Repo). По умолчанию — открытый репозиторий $DefaultUpdateRepo, ключ не нужен."
+    $repo = (Read-Host "Репозиторий (Enter — $DefaultUpdateRepo)").Trim()
+    if (-not $repo) { $repo = $DefaultUpdateRepo }
     if ($repo -match '^https?://github\.com/([^/]+/[^/]+?)(\.git)?/?$') { $repo = $Matches[1] }
     if ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Не понял название. Нужно так: владелец/репозиторий.' }
-    $secure = Read-Host 'Ключ доступа (на экране не виден)' -AsSecureString
+    Write-Host 'Для открытого репозитория ключ не нужен — просто нажмите Enter.'
+    $secure = Read-Host 'Ключ доступа только на чтение (на экране не виден)' -AsSecureString
     $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer).Trim() }
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
-    if (-not $token) { throw 'Ключ пустой. Ничего не сохранено.' }
     $config = [pscustomobject]@{ Repo = $repo; Token = $token }
     try { Invoke-GitHub "/repos/$repo" $config | Out-Null }
     catch {
-        if ($_.Exception.Message -eq 'NOT_FOUND') { throw "Репозиторий $repo не найден или ключ к нему не подходит. Ничего не сохранено." }
-        throw
+        if ($_.Exception.Message -ne 'NOT_FOUND') { throw }
+        if ($token) { throw "Репозиторий $repo не найден или ключ к нему не подходит. Ничего не сохранено." }
+        throw "Репозиторий $repo не найден. Если он закрытый, нужен ключ. Ничего не сохранено."
     }
-    [IO.File]::WriteAllText($UpdateConfigFile, (@{ Repo = $repo; Token = (Protect-Text $token) } | ConvertTo-Json))
+    $saved = @{ Repo = $repo; Token = '' }
+    if ($token) { $saved.Token = Protect-Text $token }
+    [IO.File]::WriteAllText($UpdateConfigFile, ($saved | ConvertTo-Json))
     Write-UpdateLog "Настроены обновления из $repo."
     Write-Host "Готово: обновления будут браться из $repo." -ForegroundColor Green
 }
@@ -118,16 +128,17 @@ New-Item -ItemType Directory -Force $UpdatesDir, $Cache, $Secrets | Out-Null
 if ($Configure) { Set-UpdateConfig; return }
 
 $config = Read-UpdateConfig
-if (-not $config) {
-    Write-Host 'Обновления ещё не настроены.' -ForegroundColor Yellow
-    Set-UpdateConfig
-    $config = Read-UpdateConfig
-}
+Write-Host "Источник обновлений: github.com/$($config.Repo)"
 
 Write-Step 'Проверяю, есть ли новая версия'
 try { $release = Invoke-GitHub "/repos/$($config.Repo)/releases/latest" $config }
 catch {
-    if ($_.Exception.Message -eq 'NOT_FOUND') { Write-Host 'В репозитории ещё нет ни одной выпущенной версии (Release).' -ForegroundColor Yellow; return }
+    if ($_.Exception.Message -eq 'NOT_FOUND') {
+        $exists = $true
+        try { Invoke-GitHub "/repos/$($config.Repo)" $config | Out-Null } catch { $exists = $false }
+        if (-not $exists) { throw "Репозиторий $($config.Repo) не найден или закрыт. Если он закрытый, задайте ключ: пункт 9." }
+        Write-Host 'В репозитории ещё нет ни одной выпущенной версии (Release).' -ForegroundColor Yellow; return
+    }
     throw
 }
 $tag = [string]$release.tag_name

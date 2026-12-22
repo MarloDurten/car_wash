@@ -131,7 +131,7 @@ function Show-Status {
         Write-Host ('  Расписание ({0}): в {1} полное выключение.' -f (Format-Days $schedule.Days), $schedule.Off)
     }
 
-    $source = 'не настроено'
+    $source = $DefaultUpdateRepo
     if (Test-Path $UpdateConfigFile) {
         try { $source = (Get-Content $UpdateConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json).Repo } catch { }
     }
